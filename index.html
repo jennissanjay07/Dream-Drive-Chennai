@@ -3,85 +3,156 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Dream Drive 5.4 — Chennai Open Map</title>
-<link href="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.css" rel="stylesheet">
+<title>Dream Drive 6.0 — 3D Chennai</title>
 <style>
-*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-html,body,#map{margin:0;width:100%;height:100%;overflow:hidden;background:#dce8d6;font-family:system-ui,Arial;touch-action:none}
-.hud{position:absolute;z-index:5;background:#26382f;color:#fff;border-radius:17px;padding:12px 16px;box-shadow:0 3px 12px #0003}
-#speed{top:14px;left:14px;min-width:170px}
-#num{font-size:34px;font-weight:800;line-height:1}
-#unit{font-size:17px;font-weight:700}
-#sub{font-size:12px;opacity:.85;margin-top:4px}
-#status{top:14px;right:14px;max-width:55%;font-size:13px}
-#hint{top:86px;left:50%;transform:translateX(-50%);background:#fff9e8;color:#334237;white-space:nowrap;font-size:12px;padding:9px 13px}
-#find{position:absolute;z-index:6;right:16px;top:104px;background:#26382f;color:white;border:0;border-radius:13px;padding:13px 16px;font-size:14px;font-weight:700}
-.controls{position:absolute;z-index:6;bottom:24px;display:flex;gap:12px}
-#steer{left:18px}#drive{right:18px;flex-direction:column}
-.ctrl{width:76px;height:76px;border:0;border-radius:19px;background:#26382f;color:white;font-size:34px;font-weight:800;box-shadow:0 4px 12px #0004;touch-action:none}
-.ctrl:active{background:#52675a;transform:scale(.97)}
-#credit{position:absolute;z-index:5;bottom:5px;left:50%;transform:translateX(-50%);font-size:10px;color:#26382f;background:#ffffffd9;padding:3px 7px;border-radius:6px;white-space:nowrap}
-.car-icon{width:28px;height:42px;filter:drop-shadow(0 2px 3px #0008);transform-origin:50% 50%}
-.maplibregl-ctrl-attrib{font-size:10px!important}
-.maplibregl-ctrl-group{margin-top:150px!important}
-@media(max-width:600px){.ctrl{width:66px;height:66px}#hint{font-size:10px;top:82px}}
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9bc7d8;font-family:system-ui,Arial;touch-action:none}
+#scene{position:absolute;inset:0}
+.hud{position:absolute;z-index:5;background:#20342feF;color:#fff;border-radius:15px;padding:11px 15px;box-shadow:0 3px 12px #0003}
+#speed{top:12px;left:12px;min-width:150px}
+#num{font-size:32px;font-weight:850;line-height:1}
+#sub{font-size:11px;margin-top:5px;opacity:.9}
+#status{top:12px;right:12px;max-width:55%;font-size:12px}
+#place{position:absolute;top:83px;left:12px;z-index:5;background:#ffffffd9;color:#263b34;border-radius:10px;padding:7px 10px;font-size:11px}
+.controls{position:absolute;z-index:6;bottom:max(18px,env(safe-area-inset-bottom));display:flex;gap:10px}
+#steer{left:14px}#drive{right:14px;flex-direction:column}
+.ctrl{width:67px;height:67px;border:0;border-radius:18px;background:#20342f;color:white;font-size:30px;font-weight:800;box-shadow:0 4px 12px #0005;touch-action:none}
+.ctrl:active{background:#547365;transform:scale(.96)}
+#camera{position:absolute;z-index:6;right:14px;top:78px;border:0;border-radius:11px;padding:9px 12px;background:#20342f;color:white;font-weight:700}
+#tip{position:absolute;z-index:5;bottom:8px;left:50%;transform:translateX(-50%);background:#fffD;color:#263b34;padding:5px 9px;border-radius:8px;font-size:10px;white-space:nowrap}
+@media(max-width:500px){.ctrl{width:60px;height:60px}#num{font-size:29px}}
 </style>
 </head>
 <body>
-<div id="map"></div>
-<div id="speed" class="hud"><div><span id="num">0</span> <span id="unit">km/h</span></div><div id="sub">CHENNAI MAP · MAX 300 km/h</div></div>
-<div id="status" class="hud">Starting map…</div>
-<div id="hint" class="hud">OpenStreetMap data · Chennai & Tamil Nadu · Pinch to zoom</div>
-<button id="find">⌖ Find car</button>
+<div id="scene"></div>
+<div id="speed" class="hud"><div><span id="num">0</span> km/h</div><div id="sub">DREAM DRIVE 6.2 · MAX 150</div></div>
+<div id="status" class="hud">Building 3D world…</div>
+<div id="place">Sriperumbudur · Chennai region</div>
+<button id="camera">CAMERA: CHASE</button>
 <div class="controls" id="steer"><button class="ctrl" id="left">◀</button><button class="ctrl" id="right">▶</button></div>
 <div class="controls" id="drive"><button class="ctrl" id="forward">▲</button><button class="ctrl" id="reverse">▼</button></div>
-<div id="credit">OpenFreeMap · © OpenMapTiles · Data © OpenStreetMap contributors</div>
-<script src="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.js"></script>
-<script>
-(()=>{
-const status=document.getElementById('status'),num=document.getElementById('num');
-if(!window.maplibregl){status.textContent='Map engine did not load — open in Chrome with internet';return;}
-const car={lon:79.9410,lat:12.9675,heading:0,speed:0};
-let follow=true,steer=0,throttle=0;
-const map=new maplibregl.Map({
- container:'map',
- style:'https://tiles.openfreemap.org/styles/liberty',
- center:[car.lon,car.lat],zoom:13,
- minZoom:9,maxZoom:19,
- maxBounds:[[79.55,12.55],[80.75,13.55]],
- attributionControl:false
-});
-map.addControl(new maplibregl.AttributionControl({compact:true,customAttribution:'OpenFreeMap · © OpenMapTiles'}),'bottom-right');
-map.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-right');
-const el=document.createElement('div');
-el.className='car-icon';
-el.innerHTML='<svg viewBox="0 0 28 42" width="28" height="42" xmlns="http://www.w3.org/2000/svg"><path d="M14 1 L25 35 L14 29 L3 35 Z" fill="#df4035" stroke="white" stroke-width="2"/><path d="M9 17 L19 17 L21 27 L7 27 Z" fill="#b8dce8" stroke="#333" stroke-width="1"/></svg>';
-const marker=new maplibregl.Marker({element:el,anchor:'center'}).setLngLat([car.lon,car.lat]);
-map.on('load',()=>{marker.addTo(map);status.textContent='Chennai map loaded';});
-map.on('error',e=>{if(status.textContent!=='Chennai map loaded')status.textContent='Map connection issue — check internet';});
-map.on('dragstart',()=>{follow=false;});
-document.getElementById('find').onclick=()=>{follow=true;map.flyTo({center:[car.lon,car.lat],duration:500});};
-function bind(id,fn){const el=document.getElementById(id);el.addEventListener('pointerdown',e=>{e.preventDefault();el.setPointerCapture(e.pointerId);fn(true)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>el.addEventListener(ev,e=>{e.preventDefault();fn(false)}));}
-bind('left',v=>steer=v?-1:0);bind('right',v=>steer=v?1:0);
-bind('forward',v=>throttle=v?1:0);bind('reverse',v=>throttle=v?-.35:0);
-const R=6378137;let last=0;
-function frame(t){
- const dt=Math.min((t-last)/1000||0,.05);last=t;
- car.speed+=(throttle*300-car.speed)*Math.min(1,dt*1.7);
- car.speed=Math.max(-25,Math.min(300,car.speed));
- car.heading+=steer*dt*(1.5+Math.abs(car.speed)/170);
- const metres=car.speed/3.6*dt;
- car.lat+=Math.cos(car.heading)*metres/R*180/Math.PI;
- car.lon+=Math.sin(car.heading)*metres/(R*Math.cos(car.lat*Math.PI/180))*180/Math.PI;
- el.style.transform=`rotate(${car.heading*180/Math.PI}deg)`;
- marker.setLngLat([car.lon,car.lat]);
- if(follow&&map.loaded())map.jumpTo({center:[car.lon,car.lat]});
- num.textContent=Math.round(Math.abs(car.speed));
- requestAnimationFrame(frame);
+<div id="tip">Hold ▲ to accelerate · Drag screen to look around</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const status=document.getElementById('status');
+const sceneRoot=document.getElementById('scene');
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x9bc7d8);
+scene.fog=new THREE.Fog(0x9bc7d8,150,520);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,1200);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+sceneRoot.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xdaf1ff,0x6b7655,2.0));
+const sun=new THREE.DirectionalLight(0xfff2d5,2.1);
+sun.position.set(-100,180,90);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
+sun.shadow.camera.left=-180;sun.shadow.camera.right=180;sun.shadow.camera.top=180;sun.shadow.camera.bottom=-180;
+scene.add(sun);
+
+const mat=(color,roughness=1)=>new THREE.MeshStandardMaterial({color,roughness});
+const groundMat=mat(0x789b59),roadMat=mat(0x343a40),lineMat=mat(0xf4e6b4),sideMat=mat(0xb5ad9b);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(1200,1200),groundMat);ground.rotation.x=-Math.PI/2;ground.position.y=-.12;ground.receiveShadow=true;scene.add(ground);
+
+// A compact, explorable 3D starter district. Road/building geometry is procedural;
+// the next stage can replace/add these with downloaded OSM road/building geometry.
+const world=new THREE.Group();scene.add(world);
+function road(x,z,w,l,rot=0){
+ const g=new THREE.Group();
+ const asphalt=new THREE.Mesh(new THREE.BoxGeometry(w,.12,l),roadMat);asphalt.position.y=.02;asphalt.receiveShadow=true;g.add(asphalt);
+ const edge1=new THREE.Mesh(new THREE.BoxGeometry(.13,.015,l),lineMat);edge1.position.set(-w/2+.25,.09,0);g.add(edge1);
+ const edge2=edge1.clone();edge2.position.x=w/2-.25;g.add(edge2);
+ for(let p=-l/2+3;p<l/2;p+=8){const dash=new THREE.Mesh(new THREE.BoxGeometry(.16,.02,3.1),lineMat);dash.position.set(0,.095,p);g.add(dash);}
+ g.position.set(x,0,z);g.rotation.y=rot;world.add(g);
 }
-requestAnimationFrame(frame);
-addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(e.key))e.preventDefault();if(e.key==='ArrowLeft'||e.key==='a')steer=-1;if(e.key==='ArrowRight'||e.key==='d')steer=1;if(e.key==='ArrowUp'||e.key==='w')throttle=1;if(e.key==='ArrowDown'||e.key==='s')throttle=-.35});
-addEventListener('keyup',e=>{if(['ArrowLeft','ArrowRight','a','d'].includes(e.key))steer=0;if(['ArrowUp','ArrowDown','w','s'].includes(e.key))throttle=0});
-})();
+road(0,0,15,520);road(0,0,15,520,Math.PI/2);
+road(-85,0,10,340);road(85,0,10,340);road(0,-85,10,340,Math.PI/2);road(0,85,10,340,Math.PI/2);
+road(-170,0,12,210);road(170,0,12,210);road(0,-170,12,210,Math.PI/2);road(0,170,12,210,Math.PI/2);
+function building(x,z,w,d,h,color){
+ const group=new THREE.Group();
+ const body=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color,.92));body.position.y=h/2;body.castShadow=true;body.receiveShadow=true;group.add(body);
+ const roof=new THREE.Mesh(new THREE.BoxGeometry(w+.35,.35,d+.35),mat(0x9b8e7d));roof.position.y=h+.12;group.add(roof);
+ // simple facade windows
+ const winmat=mat(0x8fc4d0,.45);
+ const cols=Math.max(2,Math.floor(w/3)), rows=Math.max(1,Math.floor(h/3));
+ for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
+  const win=new THREE.Mesh(new THREE.BoxGeometry(.75,.95,.05),winmat);
+  win.position.set(-w/2+(i+.5)*w/cols,j*2.5+1.6,d/2+.03);group.add(win);
+ }
+ group.position.set(x,0,z);world.add(group);
+}
+const palette=[0xd6b995,0xc7b8a2,0xe1d5c2,0xb7c4b4,0xd0c4a8,0xb9b2a3];
+for(let x=-235;x<=235;x+=28)for(let z=-235;z<=235;z+=28){
+ if(Math.abs(x)<14||Math.abs(z)<14||Math.abs(Math.abs(x)-85)<8||Math.abs(Math.abs(z)-85)<8||Math.abs(Math.abs(x)-170)<9||Math.abs(Math.abs(z)-170)<9)continue;
+ if(Math.random()<.22)continue;
+ const w=10+Math.random()*10,d=10+Math.random()*10,h=5+Math.random()*Math.random()*30;
+ building(x+(Math.random()-.5)*5,z+(Math.random()-.5)*5,w,d,h,palette[Math.floor(Math.random()*palette.length)]);
+}
+function tree(x,z,s=1){
+ const g=new THREE.Group();
+ const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.22*s,.32*s,2.2*s,7),mat(0x76513a));trunk.position.y=1.1*s;trunk.castShadow=true;g.add(trunk);
+ const crown=new THREE.Mesh(new THREE.SphereGeometry(1.55*s,8,7),mat(0x477b43));crown.position.y=3*s;crown.scale.set(1,1.15,1);crown.castShadow=true;g.add(crown);
+ g.position.set(x,0,z);world.add(g);
+}
+for(let i=0;i<150;i++){
+ const x=(Math.random()-.5)*540,z=(Math.random()-.5)*540;
+ if(Math.abs(x)<12||Math.abs(z)<12)continue;
+ tree(x,z,.7+Math.random()*.6);
+}
+
+// Car model: nose points toward local -Z.
+const car=new THREE.Group();
+const red=mat(0xc72f27,.35),glass=mat(0x9dc7d6,.25),rubber=mat(0x17191b),chrome=mat(0xc5cbd0,.3);
+const chassis=new THREE.Mesh(new THREE.BoxGeometry(2.15,.62,4.2),red);chassis.position.y=.9;chassis.castShadow=true;car.add(chassis);
+const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.65,.8,2.15),mat(0x9d2822,.35));cabin.position.set(0,1.58,-.25);cabin.castShadow=true;car.add(cabin);
+const windshield=new THREE.Mesh(new THREE.BoxGeometry(1.5,.58,.06),glass);windshield.position.set(0,1.62,-1.34);windshield.rotation.x=-.2;car.add(windshield);
+const rearGlass=windshield.clone();rearGlass.position.z=.84;rearGlass.rotation.x=.2;car.add(rearGlass);
+for(const x of [-1.12,1.12])for(const z of [-1.35,1.35]){
+ const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.43,.43,.28,16),rubber);wheel.rotation.z=Math.PI/2;wheel.position.set(x,.48,z);wheel.castShadow=true;car.add(wheel);
+ const hub=new THREE.Mesh(new THREE.CylinderGeometry(.2,.2,.3,12),chrome);hub.rotation.z=Math.PI/2;hub.position.set(x*1.01,.48,z);car.add(hub);
+}
+for(const x of [-.72,.72]){const lamp=new THREE.Mesh(new THREE.BoxGeometry(.38,.18,.06),mat(0xfff3c4));lamp.position.set(x,1.02,-2.13);car.add(lamp);}
+car.position.set(0,0,0);scene.add(car);
+
+let speed=0,heading=0,throttle=0,steer=0,camMode=0,lookX=0,lookY=0;
+const speedEl=document.getElementById('num');
+function bind(id,fn){const el=document.getElementById(id);el.addEventListener('pointerdown',e=>{e.preventDefault();el.setPointerCapture(e.pointerId);fn(true)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>el.addEventListener(ev,e=>{e.preventDefault();fn(false)}));}
+bind('left',v=>steer=v?-1:0);bind('right',v=>steer=v?1:0);bind('forward',v=>throttle=v?1:0);bind('reverse',v=>throttle=v?-.35:0);
+document.getElementById('camera').onclick=()=>{camMode=(camMode+1)%3;document.getElementById('camera').textContent=['CAMERA: CHASE','CAMERA: CLOSE','CAMERA: HIGH'][camMode];};
+addEventListener('keydown',e=>{if(e.key.startsWith('Arrow'))e.preventDefault();if(e.key==='ArrowUp'||e.key==='w')throttle=1;if(e.key==='ArrowDown'||e.key==='s')throttle=-.35;if(e.key==='ArrowLeft'||e.key==='a')steer=-1;if(e.key==='ArrowRight'||e.key==='d')steer=1;});
+addEventListener('keyup',e=>{if(['ArrowUp','ArrowDown','w','s'].includes(e.key))throttle=0;if(['ArrowLeft','ArrowRight','a','d'].includes(e.key))steer=0;});
+let drag=false,lastX=0,lastY=0;
+renderer.domElement.addEventListener('pointerdown',e=>{if(e.clientY<innerHeight-115){drag=true;lastX=e.clientX;lastY=e.clientY;}});
+addEventListener('pointerup',()=>drag=false);
+addEventListener('pointermove',e=>{if(drag){lookX=Math.max(-1.1,Math.min(1.1,lookX+(e.clientX-lastX)*.004));lookY=Math.max(-.35,Math.min(.5,lookY+(e.clientY-lastY)*.003));lastX=e.clientX;lastY=e.clientY;}});
+const clock=new THREE.Clock(),desired=new THREE.Vector3(),camPos=new THREE.Vector3(),forward=new THREE.Vector3();
+function animate(){
+ requestAnimationFrame(animate);
+ const dt=Math.min(clock.getDelta(),.04);
+ speed+=(throttle*150-speed)*Math.min(1,dt*0.32);
+ speed=Math.max(-20,Math.min(150,speed));
+ heading-=steer*dt*(.7+Math.abs(speed)/100)*Math.sign(speed||1);
+ car.rotation.y=heading;
+ forward.set(-Math.sin(heading),0,-Math.cos(heading));
+ car.position.addScaledVector(forward,speed/3.6*dt);
+ speedEl.textContent=Math.round(Math.abs(speed));
+ let distance=camMode===0?10:camMode===1?6:16;
+ let height=camMode===0?5:camMode===1?3.1:10;
+ desired.copy(car.position).add(new THREE.Vector3(0,1.2,0));
+ camPos.copy(car.position).add(new THREE.Vector3(Math.sin(heading+lookX)*distance,height,Math.cos(heading+lookX)*distance));
+ camPos.y+=lookY*7;
+ camera.position.lerp(camPos,1-Math.exp(-dt*4.5));
+ camera.lookAt(desired);
+ renderer.render(scene,camera);
+}
+animate();
+status.textContent='3D world ready · Free drive';
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
 </script>
-</body></html>
+</body>
+</html>
