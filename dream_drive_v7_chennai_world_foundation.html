@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Dream Drive 7.0 — Chennai World</title>
+<link href="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.css" rel="stylesheet">
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#fff}
+  #map{position:absolute;inset:0}
+  .topbar{position:absolute;z-index:5;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
+  .brand,.status,.controls button,.camera{pointer-events:auto;background:rgba(10,20,28,.88);border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(10px);color:white;border-radius:14px;box-shadow:0 5px 20px #0005}
+  .brand{padding:10px 13px;font-weight:800;letter-spacing:.3px}
+  .brand small{display:block;font-size:11px;font-weight:500;opacity:.8;margin-top:2px}
+  .status{padding:9px 12px;font-size:12px;max-width:48%;text-align:right}
+  .bottom{position:absolute;z-index:5;left:12px;right:12px;bottom:14px;display:flex;justify-content:space-between;align-items:flex-end;gap:10px;pointer-events:none}
+  .controls{display:flex;gap:7px;flex-wrap:wrap;pointer-events:auto}
+  button{font:600 13px system-ui;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+  .controls button,.camera{padding:11px 13px}
+  .controls button:active,.camera:active{transform:scale(.97);background:#245b71}
+  .hint{pointer-events:auto;max-width:48%;font-size:11px;line-height:1.35;color:#eaf4f8;background:rgba(10,20,28,.82);padding:9px 11px;border-radius:12px}
+  .maplibregl-ctrl-group{border-radius:12px!important;overflow:hidden}
+  .maplibregl-ctrl-bottom-right{bottom:82px!important;right:10px!important}
+  .maplibregl-ctrl-bottom-left{bottom:82px!important;left:10px!important}
+  @media(max-width:600px){.brand{font-size:13px}.status{font-size:10px}.controls button,.camera{padding:10px;font-size:12px}.hint{font-size:10px}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="topbar">
+  <div class="brand">DREAM DRIVE 7.0 <small>CHENNAI OPEN WORLD · MAP FOUNDATION</small></div>
+  <div class="status" id="status">Loading real Chennai map…</div>
+</div>
+<div class="bottom">
+  <div class="controls">
+    <button id="north">North</button><button id="central">Central</button>
+    <button id="south">South</button><button id="west">West</button>
+  </div>
+  <div class="hint">Real mapped roads · Explore Chennai<br>3D buildings are loading where map data is available.</div>
+</div>
+<script src="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.js"></script>
+<script>
+(() => {
+  const status = document.getElementById('status');
+  if (!window.maplibregl) { status.textContent = 'Map library failed to load. Check internet and reload.'; return; }
+
+  const chennaiBounds = [[79.95,12.85],[80.38,13.35]];
+  const map = new maplibregl.Map({
+    container:'map',
+    style:'https://tiles.openfreemap.org/styles/liberty',
+    center:[80.2707,13.0827],
+    zoom:11.2,
+    minZoom:9,
+    maxZoom:19,
+    maxBounds:chennaiBounds,
+    pitch:48,
+    bearing:-12,
+    antialias:true
+  });
+  map.addControl(new maplibregl.NavigationControl({visualizePitch:true}), 'bottom-right');
+  map.addControl(new maplibregl.ScaleControl({unit:'metric'}), 'bottom-left');
+
+  function add3DBuildings(){
+    const style=map.getStyle();
+    const vectorSourceId=Object.keys(style.sources||{}).find(id => style.sources[id].type==='vector');
+    if(!vectorSourceId) return false;
+    const sourceLayerCandidates=['building','buildings'];
+    let sourceLayer=null;
+    const layers=style.layers||[];
+    for(const candidate of sourceLayerCandidates){
+      if(layers.some(l=>l['source-layer']===candidate)){sourceLayer=candidate;break;}
+    }
+    if(!sourceLayer) return false;
+    if(map.getLayer('dream-drive-3d-buildings')) return true;
+    const labelLayer=layers.find(l=>l.type==='symbol' && l.layout && l.layout['text-field']);
+    map.addLayer({
+      id:'dream-drive-3d-buildings',
+      source:vectorSourceId,
+      'source-layer':sourceLayer,
+      type:'fill-extrusion',
+      minzoom:14,
+      filter:['!=',['get','render_height'],null],
+      paint:{
+        'fill-extrusion-color':'#9aa9b5',
+        'fill-extrusion-height':['coalesce',['get','render_height'],['get','height'],8],
+        'fill-extrusion-base':['coalesce',['get','render_min_height'],['get','min_height'],0],
+        'fill-extrusion-opacity':0.78
+      }
+    },labelLayer?labelLayer.id:undefined);
+    return true;
+  }
+
+  map.on('load',()=>{
+    status.textContent='Real Chennai road map loaded · adding 3D buildings…';
+    try{
+      const added=add3DBuildings();
+      status.textContent=added?'Chennai map ready · 3D buildings enabled':'Chennai map ready · building layer not exposed by this style';
+    }catch(e){
+      status.textContent='Chennai map ready · 3D buildings unavailable in this style';
+    }
+  });
+  map.on('error',e=>{
+    if(!map.loaded()) status.textContent='Map loading issue · check internet, then reload';
+  });
+  const areas={
+    north:{center:[80.27,13.17],zoom:11.8,pitch:48},
+    central:{center:[80.27,13.07],zoom:13.1,pitch:52},
+    south:{center:[80.22,12.94],zoom:11.5,pitch:48},
+    west:{center:[80.12,13.08],zoom:11.7,pitch:48}
+  };
+  Object.entries(areas).forEach(([id,view])=>{
+    document.getElementById(id).addEventListener('click',()=>map.flyTo({...view,duration:1300}));
+  });
+  window.addEventListener('contextmenu',e=>e.preventDefault());
+})();
+</script>
+</body>
+</html>
