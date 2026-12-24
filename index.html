@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Dream Drive 5.2 — Chennai Open Map</title>
+<title>Dream Drive 5.4 — Chennai Open Map</title>
 <link href="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.css" rel="stylesheet">
 <style>
 *{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -67,7 +67,7 @@ bind('forward',v=>throttle=v?1:0);bind('reverse',v=>throttle=v?-.35:0);
 const R=6378137;let last=0;
 function frame(t){
  const dt=Math.min((t-last)/1000||0,.05);last=t;
- car.speed+=(throttle*115-car.speed)*Math.min(1,dt*1.7);
+ car.speed+=(throttle*300-car.speed)*Math.min(1,dt*1.7);
  car.speed=Math.max(-25,Math.min(300,car.speed));
  car.heading+=steer*dt*(1.5+Math.abs(car.speed)/170);
  const metres=car.speed/3.6*dt;
