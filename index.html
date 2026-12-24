@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Dream Drive 5.2 — Chennai Open Map</title>
+<link href="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.css" rel="stylesheet">
+<style>
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body,#map{margin:0;width:100%;height:100%;overflow:hidden;background:#dce8d6;font-family:system-ui,Arial;touch-action:none}
+.hud{position:absolute;z-index:5;background:#26382f;color:#fff;border-radius:17px;padding:12px 16px;box-shadow:0 3px 12px #0003}
+#speed{top:14px;left:14px;min-width:170px}
+#num{font-size:34px;font-weight:800;line-height:1}
+#unit{font-size:17px;font-weight:700}
+#sub{font-size:12px;opacity:.85;margin-top:4px}
+#status{top:14px;right:14px;max-width:55%;font-size:13px}
+#hint{top:86px;left:50%;transform:translateX(-50%);background:#fff9e8;color:#334237;white-space:nowrap;font-size:12px;padding:9px 13px}
+#find{position:absolute;z-index:6;right:16px;top:104px;background:#26382f;color:white;border:0;border-radius:13px;padding:13px 16px;font-size:14px;font-weight:700}
+.controls{position:absolute;z-index:6;bottom:24px;display:flex;gap:12px}
+#steer{left:18px}#drive{right:18px;flex-direction:column}
+.ctrl{width:76px;height:76px;border:0;border-radius:19px;background:#26382f;color:white;font-size:34px;font-weight:800;box-shadow:0 4px 12px #0004;touch-action:none}
+.ctrl:active{background:#52675a;transform:scale(.97)}
+#credit{position:absolute;z-index:5;bottom:5px;left:50%;transform:translateX(-50%);font-size:10px;color:#26382f;background:#ffffffd9;padding:3px 7px;border-radius:6px;white-space:nowrap}
+.car-icon{width:28px;height:42px;filter:drop-shadow(0 2px 3px #0008);transform-origin:50% 50%}
+.maplibregl-ctrl-attrib{font-size:10px!important}
+.maplibregl-ctrl-group{margin-top:150px!important}
+@media(max-width:600px){.ctrl{width:66px;height:66px}#hint{font-size:10px;top:82px}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="speed" class="hud"><div><span id="num">0</span> <span id="unit">km/h</span></div><div id="sub">CHENNAI MAP · MAX 300 km/h</div></div>
+<div id="status" class="hud">Starting map…</div>
+<div id="hint" class="hud">OpenStreetMap data · Chennai & Tamil Nadu · Pinch to zoom</div>
+<button id="find">⌖ Find car</button>
+<div class="controls" id="steer"><button class="ctrl" id="left">◀</button><button class="ctrl" id="right">▶</button></div>
+<div class="controls" id="drive"><button class="ctrl" id="forward">▲</button><button class="ctrl" id="reverse">▼</button></div>
+<div id="credit">OpenFreeMap · © OpenMapTiles · Data © OpenStreetMap contributors</div>
+<script src="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.js"></script>
+<script>
+(()=>{
+const status=document.getElementById('status'),num=document.getElementById('num');
+if(!window.maplibregl){status.textContent='Map engine did not load — open in Chrome with internet';return;}
+const car={lon:79.9410,lat:12.9675,heading:0,speed:0};
+let follow=true,steer=0,throttle=0;
+const map=new maplibregl.Map({
+ container:'map',
+ style:'https://tiles.openfreemap.org/styles/liberty',
+ center:[car.lon,car.lat],zoom:13,
+ minZoom:9,maxZoom:19,
+ maxBounds:[[79.55,12.55],[80.75,13.55]],
+ attributionControl:false
+});
+map.addControl(new maplibregl.AttributionControl({compact:true,customAttribution:'OpenFreeMap · © OpenMapTiles'}),'bottom-right');
+map.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-right');
+const el=document.createElement('div');
+el.className='car-icon';
+el.innerHTML='<svg viewBox="0 0 28 42" width="28" height="42" xmlns="http://www.w3.org/2000/svg"><path d="M14 1 L25 35 L14 29 L3 35 Z" fill="#df4035" stroke="white" stroke-width="2"/><path d="M9 17 L19 17 L21 27 L7 27 Z" fill="#b8dce8" stroke="#333" stroke-width="1"/></svg>';
+const marker=new maplibregl.Marker({element:el,anchor:'center'}).setLngLat([car.lon,car.lat]);
+map.on('load',()=>{marker.addTo(map);status.textContent='Chennai map loaded';});
+map.on('error',e=>{if(status.textContent!=='Chennai map loaded')status.textContent='Map connection issue — check internet';});
+map.on('dragstart',()=>{follow=false;});
+document.getElementById('find').onclick=()=>{follow=true;map.flyTo({center:[car.lon,car.lat],duration:500});};
+function bind(id,fn){const el=document.getElementById(id);el.addEventListener('pointerdown',e=>{e.preventDefault();el.setPointerCapture(e.pointerId);fn(true)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>el.addEventListener(ev,e=>{e.preventDefault();fn(false)}));}
+bind('left',v=>steer=v?-1:0);bind('right',v=>steer=v?1:0);
+bind('forward',v=>throttle=v?1:0);bind('reverse',v=>throttle=v?-.35:0);
+const R=6378137;let last=0;
+function frame(t){
+ const dt=Math.min((t-last)/1000||0,.05);last=t;
+ car.speed+=(throttle*115-car.speed)*Math.min(1,dt*1.7);
+ car.speed=Math.max(-25,Math.min(300,car.speed));
+ car.heading+=steer*dt*(1.5+Math.abs(car.speed)/170);
+ const metres=car.speed/3.6*dt;
+ car.lat+=Math.cos(car.heading)*metres/R*180/Math.PI;
+ car.lon+=Math.sin(car.heading)*metres/(R*Math.cos(car.lat*Math.PI/180))*180/Math.PI;
+ el.style.transform=`rotate(${car.heading*180/Math.PI}deg)`;
+ marker.setLngLat([car.lon,car.lat]);
+ if(follow&&map.loaded())map.jumpTo({center:[car.lon,car.lat]});
+ num.textContent=Math.round(Math.abs(car.speed));
+ requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(e.key))e.preventDefault();if(e.key==='ArrowLeft'||e.key==='a')steer=-1;if(e.key==='ArrowRight'||e.key==='d')steer=1;if(e.key==='ArrowUp'||e.key==='w')throttle=1;if(e.key==='ArrowDown'||e.key==='s')throttle=-.35});
+addEventListener('keyup',e=>{if(['ArrowLeft','ArrowRight','a','d'].includes(e.key))steer=0;if(['ArrowUp','ArrowDown','w','s'].includes(e.key))throttle=0});
+})();
+</script>
+</body></html>
