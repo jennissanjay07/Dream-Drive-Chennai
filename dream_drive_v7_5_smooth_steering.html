@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Dream Drive 7.5 – Smooth Steering</title>
+<link href="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.css" rel="stylesheet">
+<style>
+:root{--panel:rgba(10,18,28,.82);--line:rgba(255,255,255,.18);--accent:#28d7a0}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body,#map{margin:0;width:100%;height:100%;overflow:hidden;background:#101923;font-family:system-ui,Arial;touch-action:none}
+#map{position:absolute;inset:0}
+#top{position:absolute;z-index:5;top:env(safe-area-inset-top,10px);left:10px;right:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
+.panel{background:var(--panel);color:white;border:1px solid var(--line);border-radius:14px;padding:9px 12px;backdrop-filter:blur(8px);pointer-events:auto}
+#brand{font-weight:800;letter-spacing:.4px;font-size:14px}
+#status{font-size:11px;color:#c6d5df;margin-top:2px}
+#speedbox{text-align:right;min-width:88px}
+#speed{font-size:25px;font-weight:800;line-height:1}
+#unit{font-size:10px;color:#c6d5df}
+#regions{position:absolute;z-index:6;top:76px;left:10px;display:flex;flex-direction:column;gap:7px}
+.region{width:43px;height:39px;border:1px solid var(--line);border-radius:11px;background:var(--panel);color:#fff;font-weight:800;font-size:14px}
+.region:active,.control:active{background:#176b59;transform:scale(.96)}
+#controls{position:absolute;z-index:7;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px));display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none}
+.cluster{display:flex;gap:9px;align-items:flex-end;pointer-events:auto}
+.control{border:1px solid rgba(255,255,255,.25);background:rgba(10,18,28,.86);color:#fff;border-radius:17px;min-width:66px;height:65px;font-size:13px;font-weight:800;touch-action:none;user-select:none;-webkit-user-select:none;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;box-shadow:0 5px 18px #0005}
+.control .symbol{font-size:23px;line-height:22px}
+#steer .control{width:70px}
+#pedals .control{width:76px;height:72px}
+#gas{border-color:#28d7a0}
+#brake{border-color:#ff9b70}
+#hint{position:absolute;z-index:5;bottom:100px;left:50%;transform:translateX(-50%);background:rgba(10,18,28,.72);color:#d9e5ed;padding:6px 10px;border-radius:20px;font-size:10px;white-space:nowrap;pointer-events:none}
+#car{position:absolute;z-index:4;left:50%;top:50%;width:30px;height:52px;transform:translate(-50%,-50%);pointer-events:none;filter:drop-shadow(0 3px 4px #0009)}
+#car svg{width:100%;height:100%;display:block}
+@media(min-width:700px){.control{width:82px;height:75px}.region{width:48px;height:43px}#car{width:34px;height:59px}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="car" aria-hidden="true">
+<svg viewBox="0 0 30 52">
+<path d="M8 3 Q15 -1 22 3 L27 15 L28 42 Q27 49 15 50 Q3 49 2 42 L3 15Z" fill="#d92332" stroke="#fff" stroke-width="1.4"/>
+<path d="M7 13 Q15 8 23 13 L23 24 L7 24Z" fill="#9bd4e8" stroke="#4a5965" stroke-width="1"/>
+<path d="M7 30 L23 30 L22 41 Q15 45 8 41Z" fill="#7e101c"/>
+<path d="M5 5 L9 4 M21 4 L25 5" stroke="#fff4c7" stroke-width="3" stroke-linecap="round"/>
+<path d="M4 40 L7 42 M23 42 L26 40" stroke="#ffedb0" stroke-width="2.5"/>
+</svg></div>
+<div id="top">
+ <div class="panel"><div id="brand">DREAM DRIVE <span style="color:#28d7a0">7.5</span></div><div id="status">Loading Chennai map…</div></div>
+ <div class="panel" id="speedbox"><div id="speed">0</div><div id="unit">KM/H</div></div>
+</div>
+<div id="regions">
+ <button class="region" data-region="N" aria-label="North Chennai">N</button>
+ <button class="region" data-region="W" aria-label="West Chennai">W</button>
+ <button class="region" data-region="E" aria-label="East Chennai">E</button>
+ <button class="region" data-region="S" aria-label="South Chennai">S</button>
+</div>
+<div id="hint">Hold ◀ / ▶ to steer · Hold ACCEL to drive</div>
+<div id="controls">
+ <div class="cluster" id="steer">
+  <button class="control" id="left"><span class="symbol">◀</span>LEFT</button>
+  <button class="control" id="right"><span class="symbol">▶</span>RIGHT</button>
+ </div>
+ <div class="cluster" id="pedals">
+  <button class="control" id="brake"><span class="symbol">Ⅱ</span>BRAKE</button>
+  <button class="control" id="gas"><span class="symbol">▲</span>ACCEL</button>
+ </div>
+</div>
+<script src="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.js"></script>
+<script>
+const regions={
+ N:{name:"North Chennai",center:[80.285,13.145]},
+ S:{name:"South Chennai",center:[80.220,12.955]},
+ E:{name:"East Chennai",center:[80.295,13.055]},
+ W:{name:"West Chennai",center:[80.165,13.075]}
+};
+let map;
+try{
+ map=new maplibregl.Map({container:"map",style:"https://tiles.openfreemap.org/styles/liberty",center:[80.2707,13.0827],zoom:14.2,pitch:55,bearing:0,antialias:true,attributionControl:true});
+ map.addControl(new maplibregl.NavigationControl({showCompass:true,showZoom:false}),"bottom-right");
+ map.on("load",()=>{document.getElementById("status").textContent="Chennai map ready · free driving";});
+ map.on("error",e=>{if(!map.loaded())document.getElementById("status").textContent="Map loading… check internet";});
+}catch(e){document.getElementById("status").textContent="Map could not start";}
+let heading=0,speed=0,steer=0,throttle=0,braking=false,last=0;
+let pos=[80.2707,13.0827];
+const speedEl=document.getElementById("speed");
+function holdButton(id,down,up){
+ const el=document.getElementById(id);
+ const start=e=>{e.preventDefault();el.setPointerCapture?.(e.pointerId);down();};
+ const stop=e=>{e.preventDefault();up();};
+ el.addEventListener("pointerdown",start);
+ ["pointerup","pointercancel","lostpointercapture","pointerleave"].forEach(ev=>el.addEventListener(ev,stop));
+}
+holdButton("left",()=>steer=-1,()=>{if(steer<0)steer=0});
+holdButton("right",()=>steer=1,()=>{if(steer>0)steer=0});
+holdButton("gas",()=>throttle=1,()=>throttle=0);
+holdButton("brake",()=>braking=true,()=>braking=false);
+function destination(lon,lat,bearing,meters){
+ const R=6378137, br=bearing*Math.PI/180, lat1=lat*Math.PI/180, lon1=lon*Math.PI/180, d=meters/R;
+ const lat2=Math.asin(Math.sin(lat1)*Math.cos(d)+Math.cos(lat1)*Math.sin(d)*Math.cos(br));
+ const lon2=lon1+Math.atan2(Math.sin(br)*Math.sin(d)*Math.cos(lat1),Math.cos(d)-Math.sin(lat1)*Math.sin(lat2));
+ return [lon2*180/Math.PI,lat2*180/Math.PI];
+}
+function frame(t){
+ if(!last)last=t;let dt=Math.min((t-last)/1000,.05);last=t;
+ if(throttle)speed=Math.min(150,speed+25*dt);
+ else speed=Math.max(0,speed-7*dt);
+ if(braking)speed=Math.max(0,speed-42*dt);
+ // Smooth continuous steering, independent of road junctions.
+ if(steer!==0 && speed>0.5) heading=(heading+steer*(24+speed*.22)*dt+360)%360;
+ const meters=speed/3.6*dt;
+ if(meters>0)pos=destination(pos[0],pos[1],heading,meters);
+ if(map && map.loaded()){
+   map.jumpTo({center:pos,bearing:-heading,pitch:55,zoom:14.7});
+ }
+ speedEl.textContent=Math.round(speed);
+ requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+document.querySelectorAll(".region").forEach(btn=>btn.addEventListener("click",()=>{
+ const r=regions[btn.dataset.region];if(!r)return;
+ pos=[...r.center];speed=0;heading=0;steer=0;throttle=0;braking=false;
+ if(map)map.flyTo({center:pos,zoom:14.5,bearing:0,pitch:55,duration:1200});
+ document.getElementById("status").textContent=r.name+" · free driving";
+}));
+document.addEventListener("contextmenu",e=>e.preventDefault());
+</script>
+</body>
+</html>
