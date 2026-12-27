@@ -1,0 +1,54 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Dream Drive 7.3</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.css">
+<style>
+*{box-sizing:border-box}html,body,#map{margin:0;width:100%;height:100%;overflow:hidden;background:#111b22;color:white;font-family:system-ui;touch-action:none;user-select:none;-webkit-user-select:none}
+.top{position:absolute;z-index:3;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;pointer-events:none}.panel{background:#09121aeb;border:1px solid #ffffff40;border-radius:13px;padding:9px 12px}.brand{font-weight:850;font-size:13px}.sub{font-size:10px;opacity:.8}.speed{text-align:right}.speed b{font-size:23px}.status{position:absolute;z-index:3;top:66px;left:10px;right:10px;text-align:center;font-size:11px;pointer-events:none}
+.controls{position:absolute;z-index:5;left:12px;right:12px;bottom:14px;display:flex;justify-content:space-between;align-items:flex-end}.group{display:flex;gap:8px;align-items:flex-end}button{color:white;background:#09121aeb;border:1px solid #ffffff70;border-radius:16px;font-weight:800;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}.steer{width:66px;height:66px;font-size:25px}.gas{width:74px;height:82px;background:#126447}.brake{width:66px;height:66px;background:#702e32;font-size:11px}
+.compass{position:absolute;z-index:5;top:112px;left:12px;display:grid;grid-template-columns:38px 38px 38px;grid-template-rows:34px 34px 34px;gap:4px}.compass button{border-radius:9px;font-size:12px}.n{grid-column:2}.w{grid-column:1;grid-row:2}.e{grid-column:3;grid-row:2}.s{grid-column:2;grid-row:3}
+.note{position:absolute;z-index:3;bottom:96px;left:50%;transform:translateX(-50%);white-space:nowrap;background:#09121aeb;border-radius:9px;padding:7px 10px;font-size:10px}.car{width:40px;height:68px;position:relative;filter:drop-shadow(0 5px 4px #0009)}.body{position:absolute;inset:4px 5px;background:linear-gradient(90deg,#8b1118,#fa4249 48%,#8b1118);border:1px solid #ffaaaa;border-radius:11px}.glass{position:absolute;left:9px;right:9px;top:21px;height:25px;background:linear-gradient(90deg,#193342,#a8c9d4,#193342);border-radius:6px}.hood{position:absolute;left:8px;right:8px;top:7px;height:11px;background:#ff7777;border-radius:7px}.wheel{position:absolute;top:22px;width:6px;height:14px;background:#111;box-shadow:0 23px #111}.wl{left:1px}.wr{right:1px}.maplibregl-ctrl-bottom-right{bottom:100px!important}
+</style></head><body>
+<div id="map"></div>
+<div class="top"><div class="panel"><div class="brand">DREAM DRIVE 7.3</div><div class="sub">CHENNAI · SMOOTH ROAD DRIVE</div></div><div class="panel speed"><b id="speed">0</b> <small>km/h</small><div class="sub">MAX 150</div></div></div>
+<div class="panel status" id="status">Loading Chennai map and road data…</div>
+<div class="compass"><button class="n" id="north">N</button><button class="w" id="west">W</button><button class="e" id="east">E</button><button class="s" id="south">S</button></div>
+<div class="note">Hold ◀ / ▶ to choose the next junction turn</div>
+<div class="controls"><div class="group"><button class="steer" id="left">◀</button><button class="steer" id="right">▶</button></div><div class="group"><button class="brake" id="brake">BRAKE</button><button class="gas" id="gas">ACCEL ▲</button></div></div>
+<script src="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.js"></script>
+<script>
+(()=>{
+const status=document.getElementById('status'),speedEl=document.getElementById('speed'),start=[80.2707,13.0827];
+if(!window.maplibregl){status.textContent='Map library failed. Check internet.';return}
+const map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:start,zoom:17,pitch:52,antialias:true});
+map.addControl(new maplibregl.NavigationControl(),'bottom-right');
+const el=document.createElement('div');el.className='car';el.innerHTML='<div class="body"><div class="hood"></div><div class="glass"></div><i class="wheel wl"></i><i class="wheel wr"></i></div>';
+const marker=new maplibregl.Marker({element:el,anchor:'center',rotationAlignment:'map'}).setLngLat(start).addTo(map);
+let roads=[],road=null,idx=0,t=0,dir=1,pos={lng:start[0],lat:start[1]},speed=0,gas=false,brake=false,steer=0,last=0,ready=false,cameraBearing=null;
+function bind(id,set){const b=document.getElementById(id);const down=e=>{e.preventDefault();set(true);try{b.setPointerCapture(e.pointerId)}catch(_){}};const up=e=>{e.preventDefault();set(false)};b.addEventListener('pointerdown',down);['pointerup','pointercancel','lostpointercapture'].forEach(x=>b.addEventListener(x,up));b.addEventListener('contextmenu',e=>e.preventDefault())}
+bind('gas',v=>gas=v);bind('brake',v=>brake=v);bind('left',v=>steer=v?-1:0);bind('right',v=>steer=v?1:0);
+function setCompass(b){cameraBearing=b;map.easeTo({bearing:b,duration:250})}
+document.getElementById('north').onclick=()=>setCompass(0);document.getElementById('east').onclick=()=>setCompass(90);document.getElementById('south').onclick=()=>setCompass(180);document.getElementById('west').onclick=()=>setCompass(270);
+const R=x=>x*Math.PI/180,D=x=>x*180/Math.PI;
+function xy(p,lat){return{x:p[0]*111320*Math.cos(R(lat)),y:p[1]*110540}}
+function bearing(a,b){return(D(Math.atan2((b[0]-a[0])*Math.cos(R((a[1]+b[1])/2)),b[1]-a[1]))+360)%360}
+function angleDiff(a,b){return((b-a+540)%360)-180}
+function nearest(){let best=null,bd=1e9,q=xy([pos.lng,pos.lat],pos.lat);for(const line of roads)for(let i=0;i<line.length-1;i++){let a=xy(line[i],pos.lat),b=xy(line[i+1],pos.lat),dx=b.x-a.x,dy=b.y-a.y,k=Math.max(0,Math.min(1,((q.x-a.x)*dx+(q.y-a.y)*dy)/(dx*dx+dy*dy||1))),d=Math.hypot(q.x-a.x-k*dx,q.y-a.y-k*dy);if(d<bd){bd=d;best={line,index:i,t:k}}}return best}
+function nextRoad(){
+ const line=road.line,at=dir===1?line[line.length-1]:line[0],prev=dir===1?line[line.length-2]:line[1],incoming=bearing(prev,at),q=xy(at,at[1]),candidates=[];
+ for(const other of roads){if(other===line||other.length<2)continue;for(const end of [0,other.length-1]){const p=other[end],v=xy(p,at[1]),dist=Math.hypot(v.x-q.x,v.y-q.y);if(dist<22){const next=other[end===0?1:other.length-2],out=bearing(p,next),turn=angleDiff(incoming,out);candidates.push({line:other,dir:end===0?1:-1,turn,dist})}}}
+ if(!candidates.length)return false;
+ let pool=candidates;if(steer<0){const a=pool.filter(c=>c.turn < -12);if(a.length)pool=a}else if(steer>0){const a=pool.filter(c=>c.turn > 12);if(a.length)pool=a}else{const a=pool.filter(c=>Math.abs(c.turn)<35);if(a.length)pool=a}
+ pool.sort((a,b)=>Math.abs(a.turn)-Math.abs(b.turn)+.02*(a.dist-b.dist));const c=pool[0];road={line:c.line};dir=c.dir;idx=dir===1?0:c.line.length-2;t=dir===1?0:1;status.textContent=steer<0?'Taking left road':steer>0?'Taking right road':'Continuing straight';return true
+}
+function fetchRoads(){status.textContent='Downloading real OSM roads around Central Chennai…';const q='[out:json][timeout:25];(way(around:3500,13.0827,80.2707)[highway~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service)$"];);out geom;';
+ fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q)).then(r=>{if(!r.ok)throw Error('OSM server '+r.status);return r.json()}).then(data=>{roads=(data.elements||[]).filter(e=>e.geometry&&e.geometry.length>1).map(e=>e.geometry.map(p=>[p.lon,p.lat]));if(!roads.length)throw Error('No road geometry received');const features=roads.map((c,i)=>({type:'Feature',properties:{id:i},geometry:{type:'LineString',coordinates:c}}));map.addSource('osm-roads',{type:'geojson',data:{type:'FeatureCollection',features}});map.addLayer({id:'road-casing',type:'line',source:'osm-roads',paint:{'line-color':'#344b58','line-width':['interpolate',['linear'],['zoom'],12,2,17,8]}});map.addLayer({id:'road-lines',type:'line',source:'osm-roads',paint:{'line-color':'#f5dba6','line-width':['interpolate',['linear'],['zoom'],12,1,17,4]}});const n=nearest();if(!n)throw Error('No nearby road found');road={line:n.line};idx=n.index;t=n.t;ready=true;status.textContent='Real OSM roads loaded · hold ACCEL to drive'}).catch(e=>status.textContent='Road data unavailable: '+e.message+' · reload to retry')}
+map.on('load',fetchRoads);
+function frame(now){if(!last)last=now;const dt=Math.min(.04,(now-last)/1000);last=now;
+ if(ready&&road){if(gas)speed=Math.min(150,speed+22*dt);else speed=Math.max(0,speed-4*dt);if(brake)speed=Math.max(0,speed-85*dt);
+ let remaining=speed/3.6*dt,guard=0;while(remaining>.001&&guard++<8){const line=road.line,seg=Math.max(0,Math.min(idx,line.length-2)),a=xy(line[seg],pos.lat),b=xy(line[seg+1],pos.lat),length=Math.hypot(b.x-a.x,b.y-a.y)||1,available=(dir===1?1-t:t)*length,step=Math.min(remaining,available);t+=dir*step/length;remaining-=step;if(step>=available-.001){if(dir===1&&idx<line.length-2){idx++;t=0}else if(dir===-1&&idx>0){idx--;t=1}else if(!nextRoad()){speed=0;status.textContent='Road ends here · reload to choose a new start';break}}else break}
+ const line=road.line,seg=Math.max(0,Math.min(idx,line.length-2)),p=line[seg],n=line[seg+1];pos={lng:p[0]+(n[0]-p[0])*t,lat:p[1]+(n[1]-p[1])*t};const heading=(bearing(p,n)+(dir===-1?180:0))%360;marker.setLngLat([pos.lng,pos.lat]).setRotation(heading);map.jumpTo({center:[pos.lng,pos.lat],bearing:cameraBearing===null?-heading:cameraBearing,pitch:52,zoom:17});speedEl.textContent=Math.round(speed)}
+ requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+})();
+</script></body></html>
