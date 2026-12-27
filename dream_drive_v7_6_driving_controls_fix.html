@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Dream Drive 7.6 – Driving Controls Fix</title>
+<link href="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.css" rel="stylesheet">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body,#map{margin:0;width:100%;height:100%;overflow:hidden;background:#101923;font-family:system-ui,Arial;touch-action:none}
+#map{position:absolute;inset:0}
+#top{position:absolute;z-index:5;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+.panel{background:rgba(10,18,28,.84);color:#fff;border:1px solid #ffffff30;border-radius:14px;padding:9px 12px;backdrop-filter:blur(8px)}
+#brand{font-size:14px;font-weight:850;letter-spacing:.4px}
+#status{font-size:11px;color:#c6d5df;margin-top:2px}
+#speedbox{text-align:right;min-width:85px}
+#speed{font-size:25px;font-weight:850;line-height:1}
+#unit{font-size:10px;color:#c6d5df}
+#regions{position:absolute;z-index:7;top:76px;left:10px;display:flex;flex-direction:column;gap:7px}
+.region{width:43px;height:39px;border:1px solid #ffffff35;border-radius:11px;background:rgba(10,18,28,.86);color:white;font-weight:850;font-size:14px;touch-action:manipulation}
+#car{position:absolute;z-index:4;left:50%;top:50%;width:32px;height:56px;transform:translate(-50%,-50%);transform-origin:50% 50%;pointer-events:none;filter:drop-shadow(0 3px 4px #0009);will-change:transform}
+#car svg{width:100%;height:100%;display:block}
+#controls{position:absolute;z-index:8;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px));display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none}
+.cluster{display:flex;gap:9px;align-items:flex-end;pointer-events:auto}
+.control{border:1px solid #ffffff40;background:rgba(10,18,28,.9);color:white;border-radius:17px;width:70px;height:66px;font-size:13px;font-weight:850;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 5px 18px #0005}
+.control .symbol{font-size:23px;line-height:22px}
+#gas{border-color:#28d7a0}#brake{border-color:#ff9b70}
+.control.active{background:#176b59;transform:scale(.96)}
+#hint{position:absolute;z-index:5;bottom:100px;left:50%;transform:translateX(-50%);background:#0a121cbf;color:#e0eaf0;padding:6px 10px;border-radius:20px;font-size:10px;white-space:nowrap;pointer-events:none}
+@media(min-width:700px){.control{width:82px;height:75px}#car{width:36px;height:63px}.region{width:48px;height:43px}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="car" aria-label="Player car">
+<svg viewBox="0 0 30 52">
+<path d="M8 3 Q15 -1 22 3 L27 15 L28 42 Q27 49 15 50 Q3 49 2 42 L3 15Z" fill="#d92332" stroke="#fff" stroke-width="1.4"/>
+<path d="M7 13 Q15 8 23 13 L23 24 L7 24Z" fill="#9bd4e8" stroke="#4a5965" stroke-width="1"/>
+<path d="M7 30 L23 30 L22 41 Q15 45 8 41Z" fill="#7e101c"/>
+<path d="M5 5 L9 4 M21 4 L25 5" stroke="#fff4c7" stroke-width="3" stroke-linecap="round"/>
+<path d="M4 40 L7 42 M23 42 L26 40" stroke="#ffedb0" stroke-width="2.5"/>
+</svg></div>
+<div id="top">
+ <div class="panel"><div id="brand">DREAM DRIVE <span style="color:#28d7a0">7.6</span></div><div id="status">Starting map…</div></div>
+ <div class="panel" id="speedbox"><div id="speed">0</div><div id="unit">KM/H</div></div>
+</div>
+<div id="regions">
+ <button class="region" data-region="N">N</button>
+ <button class="region" data-region="W">W</button>
+ <button class="region" data-region="E">E</button>
+ <button class="region" data-region="S">S</button>
+</div>
+<div id="hint">Hold LEFT / RIGHT to steer · ACCEL to drive</div>
+<div id="controls">
+ <div class="cluster">
+  <button class="control" id="left"><span class="symbol">◀</span>LEFT</button>
+  <button class="control" id="right"><span class="symbol">▶</span>RIGHT</button>
+ </div>
+ <div class="cluster">
+  <button class="control" id="brake"><span class="symbol">Ⅱ</span>BRAKE</button>
+  <button class="control" id="gas"><span class="symbol">▲</span>ACCEL</button>
+ </div>
+</div>
+<script src="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.js"></script>
+<script>
+const regions={
+ N:{name:"North Chennai",center:[80.285,13.145]},
+ S:{name:"South Chennai",center:[80.220,12.955]},
+ E:{name:"East Chennai",center:[80.295,13.055]},
+ W:{name:"West Chennai",center:[80.165,13.075]}
+};
+const statusEl=document.getElementById("status");
+let map=null;
+try{
+ map=new maplibregl.Map({
+  container:"map",
+  style:"https://tiles.openfreemap.org/styles/liberty",
+  center:[80.2707,13.0827],zoom:15,pitch:48,bearing:0,
+  antialias:true,attributionControl:true
+ });
+ map.addControl(new maplibregl.NavigationControl({showCompass:true,showZoom:false}),"bottom-right");
+ map.on("load",()=>statusEl.textContent="Chennai map ready · free driving");
+ map.on("error",()=>{if(!map.loaded())statusEl.textContent="Map loading… check internet";});
+}catch(e){statusEl.textContent="Map could not start";}
+
+// Driving state: 0° = north, 90° = east. Map remains north-up.
+// The car graphic rotates; the map itself never rotates with steering.
+let position=[80.2707,13.0827];
+let heading=0;
+let speed=0;
+let steerInput=0;
+let steerValue=0;
+let throttle=false;
+let braking=false;
+let lastFrame=0;
+const car=document.getElementById("car");
+const speedEl=document.getElementById("speed");
+
+function bindHold(id,onDown,onUp){
+ const el=document.getElementById(id);
+ el.addEventListener("pointerdown",e=>{
+  e.preventDefault();
+  try{el.setPointerCapture(e.pointerId)}catch(_){}
+  el.classList.add("active");
+  onDown();
+ });
+ const release=e=>{
+  e.preventDefault();
+  el.classList.remove("active");
+  onUp();
+ };
+ ["pointerup","pointercancel","lostpointercapture"].forEach(type=>el.addEventListener(type,release));
+}
+bindHold("left",()=>steerInput=-1,()=>{if(steerInput<0)steerInput=0});
+bindHold("right",()=>steerInput=1,()=>{if(steerInput>0)steerInput=0});
+bindHold("gas",()=>throttle=true,()=>throttle=false);
+bindHold("brake",()=>braking=true,()=>braking=false);
+
+function movePoint(lon,lat,bearingDeg,distanceM){
+ const R=6378137,br=bearingDeg*Math.PI/180;
+ const lat1=lat*Math.PI/180,lon1=lon*Math.PI/180,d=distanceM/R;
+ const lat2=Math.asin(Math.sin(lat1)*Math.cos(d)+Math.cos(lat1)*Math.sin(d)*Math.cos(br));
+ const lon2=lon1+Math.atan2(Math.sin(br)*Math.sin(d)*Math.cos(lat1),Math.cos(d)-Math.sin(lat1)*Math.sin(lat2));
+ return [lon2*180/Math.PI,lat2*180/Math.PI];
+}
+function animate(now){
+ if(!lastFrame)lastFrame=now;
+ const dt=Math.min((now-lastFrame)/1000,0.04);
+ lastFrame=now;
+
+ // Smooth steering input returns to centre when the user releases the button.
+ const steerBlend=1-Math.exp(-dt*10);
+ steerValue+=(steerInput-steerValue)*steerBlend;
+
+ if(throttle)speed=Math.min(150,speed+22*dt);
+ else speed=Math.max(0,speed-3.5*dt);
+ if(braking)speed=Math.max(0,speed-38*dt);
+
+ // Arcade steering: smooth, clear turning response while moving.
+ if(speed>0.2){
+  const turnRate=72*(0.25+0.75*Math.min(speed/35,1));
+  heading=(heading+steerValue*turnRate*dt+360)%360;
+  const distance=(speed/3.6)*dt;
+  position=movePoint(position[0],position[1],heading,distance);
+ }
+
+ car.style.transform=`translate(-50%,-50%) rotate(${heading}deg)`;
+ speedEl.textContent=Math.round(speed);
+
+ // Follow position only; never rotate the map when steering.
+ if(map&&map.loaded()){
+  map.jumpTo({center:position,pitch:48,bearing:0,zoom:15});
+ }
+ requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
+
+document.querySelectorAll(".region").forEach(button=>{
+ button.addEventListener("click",()=>{
+  const region=regions[button.dataset.region];
+  if(!region)return;
+  position=[...region.center];heading=0;speed=0;
+  steerInput=0;steerValue=0;throttle=false;braking=false;
+  car.style.transform="translate(-50%,-50%) rotate(0deg)";
+  if(map)map.flyTo({center:position,zoom:15,pitch:48,bearing:0,duration:1100});
+  statusEl.textContent=region.name+" · free driving";
+ });
+});
+document.addEventListener("contextmenu",e=>e.preventDefault());
+</script>
+</body>
+</html>
