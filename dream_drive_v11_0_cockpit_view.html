@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Dream Drive 11.0 – Cockpit View</title>
+<link href="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.css" rel="stylesheet">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body,#map{margin:0;width:100%;height:100%;overflow:hidden;background:#101923;font-family:system-ui,Arial;touch-action:none}
+#map{position:absolute;inset:0}
+#top{position:absolute;z-index:8;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+.panel{background:rgba(10,18,28,.86);color:#fff;border:1px solid #ffffff30;border-radius:14px;padding:9px 12px;backdrop-filter:blur(8px)}
+#brand{font-size:14px;font-weight:850;letter-spacing:.4px}
+#status{font-size:11px;color:#c6d5df;margin-top:2px}
+#speedbox{text-align:right;min-width:86px}
+#speed{font-size:25px;font-weight:850;line-height:1}
+#unit{font-size:10px;color:#c6d5df}
+#regions{position:absolute;z-index:9;top:76px;left:10px;display:flex;flex-direction:column;gap:7px}
+.region{width:43px;height:39px;border:1px solid #ffffff35;border-radius:11px;background:rgba(10,18,28,.88);color:#fff;font-weight:850;font-size:14px;touch-action:manipulation}
+#car{position:absolute;z-index:7;left:50%;top:57%;width:58px;height:88px;transform:translate(-50%,-50%);transform-origin:50% 50%;pointer-events:none;filter:drop-shadow(0 7px 6px #000b);will-change:transform}
+.vehicle{position:absolute;inset:0;transform:perspective(240px) rotateX(54deg) scale(.94);transform-style:preserve-3d}
+.car-shell{position:absolute;left:12px;top:5px;width:34px;height:75px;border-radius:13px 13px 10px 10px;background:linear-gradient(90deg,#790d18 0%,#e52b3b 19%,#f0444c 48%,#b41425 83%,#650b15 100%);border:1px solid #ff9da4;box-shadow:0 7px 0 #590b13,0 9px 4px #0008;transform:translateZ(5px);transform-style:preserve-3d}
+.car-hood{position:absolute;left:4px;right:4px;top:4px;height:17px;border-radius:9px 9px 4px 4px;background:linear-gradient(180deg,#ff6970,#c51b2b);border-bottom:1px solid #8b101b}
+.car-windshield{position:absolute;left:4px;top:23px;width:24px;height:17px;border-radius:5px 5px 3px 3px;background:linear-gradient(135deg,#d9f6ff,#477d99 65%,#17384d);border:1px solid #263e50}
+.car-roof{position:absolute;left:4px;top:39px;width:24px;height:17px;border-radius:3px;background:linear-gradient(90deg,#8b101d,#dcecf0 20%,#9fc6d5 55%,#74101b);border:1px solid #65101a}
+.car-rear-glass{position:absolute;left:5px;top:59px;width:22px;height:9px;border-radius:2px 2px 5px 5px;background:linear-gradient(90deg,#193c50,#a9d9e8,#17384d)}
+.car-wheel{position:absolute;width:7px;height:19px;background:linear-gradient(90deg,#090d12,#46515b,#080b10);border:1px solid #68717a;border-radius:3px;transform:translateZ(1px)}
+.wheel-fl{left:9px;top:20px}.wheel-fr{right:9px;top:20px}.wheel-rl{left:9px;top:57px}.wheel-rr{right:9px;top:57px}
+.car-light{position:absolute;top:1px;width:8px;height:4px;border-radius:4px;background:#fff4c9;box-shadow:0 0 7px #fff1a8}
+.light-l{left:4px}.light-r{right:4px}
+.car-grille{position:absolute;top:13px;left:10px;width:12px;height:3px;border-radius:2px;background:#4b1017}
+#controls{position:absolute;z-index:10;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px));display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none}
+.cluster{display:flex;gap:9px;align-items:flex-end;pointer-events:auto}
+.control{border:1px solid #ffffff40;background:rgba(10,18,28,.91);color:#fff;border-radius:17px;width:70px;height:66px;font-size:13px;font-weight:850;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 5px 18px #0005}
+.control .symbol{font-size:23px;line-height:22px}
+#gas{border-color:#28d7a0}#brake{border-color:#ff9b70}
+.control.active{background:#176b59;transform:scale(.96)}
+#hint{position:absolute;z-index:8;bottom:100px;left:50%;transform:translateX(-50%);background:#0a121cbf;color:#e0eaf0;padding:6px 10px;border-radius:20px;font-size:10px;white-space:nowrap;pointer-events:none}
+#viewtag{position:absolute;z-index:9;right:10px;top:76px;background:rgba(10,18,28,.9);color:#dce8ef;border:1px solid #ffffff35;border-radius:10px;padding:9px 11px;font-size:11px;font-weight:800;touch-action:manipulation}
+
+#cockpit{display:none;position:absolute;inset:0;z-index:8;pointer-events:none;overflow:hidden}
+#cockpit.active{display:block}
+.cockpit-pillar{position:absolute;top:-4%;height:78%;width:13%;background:linear-gradient(90deg,#080d13 0%,#25313b 48%,#080d13 100%);filter:drop-shadow(0 3px 8px #0009)}
+.cockpit-pillar.left{left:-4%;transform:rotate(5deg);transform-origin:top left}
+.cockpit-pillar.right{right:-4%;transform:rotate(-5deg);transform-origin:top right}
+.cockpit-roof{position:absolute;top:-2%;left:8%;right:8%;height:12%;background:linear-gradient(180deg,#080d13,#27323b 75%,transparent);clip-path:polygon(0 0,100% 0,91% 100%,9% 100%)}
+.cockpit-dash{position:absolute;left:-5%;right:-5%;bottom:-5%;height:27%;border-radius:48% 48% 0 0 / 18% 18% 0 0;background:linear-gradient(180deg,#35424d 0%,#18222c 24%,#080d13 100%);border-top:3px solid #64717c;box-shadow:0 -12px 30px #0008}
+.cockpit-dash:before{content:"DREAM DRIVE";position:absolute;top:20%;left:50%;transform:translateX(-50%);font-size:10px;letter-spacing:3px;color:#9fb2c1;font-weight:800;opacity:.75}
+.cockpit-wheel{position:absolute;left:50%;bottom:5%;width:132px;height:132px;transform:translateX(-50%);border:13px solid #111820;border-radius:50%;box-shadow:inset 0 0 0 3px #64717c,0 4px 10px #000b}
+.cockpit-wheel:before{content:"";position:absolute;left:calc(50% - 5px);top:0;width:10px;height:53%;background:linear-gradient(90deg,#303b45,#111820);border-radius:6px}
+.cockpit-wheel:after{content:"";position:absolute;left:17%;right:17%;top:47%;height:11px;background:#202b35;border-radius:8px;box-shadow:0 0 0 2px #66727c}
+#cockpit-label{position:absolute;top:78px;left:50%;transform:translateX(-50%);background:#09131dcc;color:#e7f4fa;border:1px solid #ffffff40;border-radius:18px;padding:7px 12px;font-size:10px;font-weight:850;letter-spacing:1px;white-space:nowrap}
+@media(min-width:700px){.cockpit-wheel{width:160px;height:160px;border-width:16px}.cockpit-dash{height:29%}}
+@media(min-width:700px){.control{width:82px;height:75px}.region{width:48px;height:43px}#car{width:66px;height:98px}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="car" aria-label="3D player car">
+ <div class="vehicle">
+  <div class="car-wheel wheel-fl"></div><div class="car-wheel wheel-fr"></div>
+  <div class="car-wheel wheel-rl"></div><div class="car-wheel wheel-rr"></div>
+  <div class="car-shell">
+   <div class="car-hood"></div><div class="car-windshield"></div>
+   <div class="car-roof"></div><div class="car-rear-glass"></div>
+   <div class="car-light light-l"></div><div class="car-light light-r"></div>
+   <div class="car-grille"></div>
+  </div>
+ </div>
+</div>
+<div id="cockpit" aria-hidden="true">
+ <div class="cockpit-roof"></div><div class="cockpit-pillar left"></div><div class="cockpit-pillar right"></div>
+ <div class="cockpit-dash"></div><div class="cockpit-wheel"></div>
+ <div id="cockpit-label">COCKPIT VIEW · CHENNAI</div>
+</div>
+<div id="top">
+ <div class="panel"><div id="brand">DREAM DRIVE <span style="color:#28d7a0">11.0</span></div><div id="status">Preparing your cockpit…</div></div>
+ <div class="panel" id="speedbox"><div id="speed">0</div><div id="unit">KM/H</div></div>
+</div>
+<div id="regions">
+ <button class="region" data-region="N">N</button><button class="region" data-region="W">W</button>
+ <button class="region" data-region="E">E</button><button class="region" data-region="S">S</button>
+</div>
+<button id="viewtag" type="button">CAM: CHASE</button>
+<div id="hint">Hold LEFT / RIGHT to steer · ACCEL to drive · tap CAM to change view</div>
+<div id="controls">
+ <div class="cluster"><button class="control" id="left"><span class="symbol">◀</span>LEFT</button><button class="control" id="right"><span class="symbol">▶</span>RIGHT</button></div>
+ <div class="cluster"><button class="control" id="brake"><span class="symbol">Ⅱ</span>BRAKE</button><button class="control" id="gas"><span class="symbol">▲</span>ACCEL</button></div>
+</div>
+<script src="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.js"></script>
+<script>
+const regions={N:{name:"North Chennai",center:[80.285,13.145]},S:{name:"South Chennai",center:[80.220,12.955]},E:{name:"East Chennai",center:[80.295,13.055]},W:{name:"West Chennai",center:[80.165,13.075]}};
+const statusEl=document.getElementById("status");
+let map=null,buildingsAdded=false;
+try{
+ map=new maplibregl.Map({container:"map",style:"https://tiles.openfreemap.org/styles/liberty",center:[80.2707,13.0827],zoom:16.1,pitch:62,bearing:0,antialias:true,attributionControl:true});
+ map.addControl(new maplibregl.NavigationControl({showCompass:true,showZoom:false}),"bottom-right");
+ map.on("load",()=>{
+  add3DBuildings();
+  try{map.setFog({range:[0.8,8],color:"#d7e5ef","horizon-blend":0.18,"high-color":"#8db8d4","space-color":"#101923","star-intensity":0});}catch(e){}
+  statusEl.textContent=buildingsAdded?"3D Chennai view ready · immersive drive":"Chennai map ready · 3D building data unavailable here";
+ });
+ map.on("error",()=>{if(!map.loaded())statusEl.textContent="Map loading… check internet";});
+}catch(e){statusEl.textContent="Map could not start";}
+function add3DBuildings(){
+ if(buildingsAdded||!map)return;
+ const style=map.getStyle();let info=null;
+ const candidate=(style.layers||[]).find(l=>l.type==="fill"&&/building/i.test((l.id||"")+" "+(l["source-layer"]||"")));
+ if(candidate)info={source:candidate.source,sourceLayer:candidate["source-layer"]||"building"};
+ if(!info){for(const [name,src] of Object.entries(style.sources||{})){if(src.type==="vector"&&(name.toLowerCase().includes("openmaptiles")||name.toLowerCase().includes("omt"))){info={source:name,sourceLayer:"building"};break;}}}
+ if(!info)return;
+ const before=(style.layers||[]).find(l=>l.type==="symbol")?.id;
+ try{map.addLayer({id:"dream-drive-3d-buildings",type:"fill-extrusion",source:info.source,"source-layer":info.sourceLayer,minzoom:13,filter:["==",["geometry-type"],"Polygon"],paint:{
+ "fill-extrusion-color":["interpolate",["linear"],["coalesce",["to-number",["get","render_height"],["to-number",["get","height"],8]],8],0,"#aebdca",80,"#71899d"],
+ "fill-extrusion-height":["max",3,["coalesce",["to-number",["get","render_height"]],["to-number",["get","height"]],["*",["to-number",["get","building:levels"],2],3],6]],
+ "fill-extrusion-base":["coalesce",["to-number",["get","render_min_height"]],["to-number",["get","min_height"]],0],
+ "fill-extrusion-opacity":0.94,"fill-extrusion-vertical-gradient":true
+ }},before);buildingsAdded=true;}catch(e){console.warn("3D building layer unavailable",e);}
+}
+const cameraModes=[
+ {name:"CHASE",zoom:16.1,pitch:62,carTop:"57%"},
+ {name:"CLOSE",zoom:17.0,pitch:68,carTop:"59%"},
+ {name:"HIGH",zoom:15.3,pitch:52,carTop:"54%"},
+ {name:"ROAD",zoom:18.1,pitch:78,carTop:"66%"},
+ {name:"COCKPIT",zoom:18.4,pitch:76,carTop:"66%",cockpit:true}
+];
+let cameraIndex=0;
+const cameraButton=document.getElementById("viewtag");
+function applyCameraMode(){
+ const mode=cameraModes[cameraIndex];
+ cameraButton.textContent="CAM: "+mode.name;
+ car.style.top=mode.carTop;
+ document.getElementById("cockpit").classList.toggle("active",!!mode.cockpit);
+ car.style.display=mode.cockpit?"none":"block";
+ if(map&&map.loaded()){
+  const viewCenter=mode.cockpit?movePoint(position[0],position[1],heading,42):position;
+  map.easeTo({center:viewCenter,zoom:mode.zoom,pitch:mode.pitch,bearing:mode.cockpit?heading:0,duration:650});
+ }
+}
+cameraButton.addEventListener("click",()=>{
+ cameraIndex=(cameraIndex+1)%cameraModes.length;
+ applyCameraMode();
+});
+let position=[80.2707,13.0827],heading=0,speed=0,steerInput=0,steerValue=0,throttle=false,braking=false,lastFrame=0,lastCamera=0;
+const car=document.getElementById("car"),speedEl=document.getElementById("speed");
+function bindHold(id,onDown,onUp){
+ const el=document.getElementById(id);
+ el.addEventListener("pointerdown",e=>{e.preventDefault();try{el.setPointerCapture(e.pointerId)}catch(_){}el.classList.add("active");onDown();});
+ const release=e=>{e.preventDefault();el.classList.remove("active");onUp();};
+ ["pointerup","pointercancel","lostpointercapture"].forEach(type=>el.addEventListener(type,release));
+}
+bindHold("left",()=>{steerInput=-1;steerValue=-1},()=>{if(steerInput<0)steerInput=0});
+bindHold("right",()=>{steerInput=1;steerValue=1},()=>{if(steerInput>0)steerInput=0});
+bindHold("gas",()=>throttle=true,()=>throttle=false);
+bindHold("brake",()=>braking=true,()=>braking=false);
+function movePoint(lon,lat,bearingDeg,distanceM){
+ const R=6378137,br=bearingDeg*Math.PI/180,lat1=lat*Math.PI/180,lon1=lon*Math.PI/180,d=distanceM/R;
+ const lat2=Math.asin(Math.sin(lat1)*Math.cos(d)+Math.cos(lat1)*Math.sin(d)*Math.cos(br));
+ const lon2=lon1+Math.atan2(Math.sin(br)*Math.sin(d)*Math.cos(lat1),Math.cos(d)-Math.sin(lat1)*Math.sin(lat2));
+ return [lon2*180/Math.PI,lat2*180/Math.PI];
+}
+function animate(now){
+ if(!lastFrame)lastFrame=now;const dt=Math.min((now-lastFrame)/1000,.04);lastFrame=now;
+ steerValue+=(steerInput-steerValue)*(1-Math.exp(-dt*18));
+ if(throttle)speed=Math.min(150,speed+22*dt);else speed=Math.max(0,speed-3.5*dt);
+ if(braking)speed=Math.max(0,speed-38*dt);
+ if(speed>0.2){heading=(heading+steerValue*68*(.25+.75*Math.min(speed/35,1))*dt+360)%360;position=movePoint(position[0],position[1],heading,(speed/3.6)*dt);}
+ car.style.transform=`translate(-50%,-50%) rotate(${heading}deg)`;speedEl.textContent=Math.round(speed);
+ if(map&&map.loaded()&&now-lastCamera>45){lastCamera=now;const mode=cameraModes[cameraIndex];const viewCenter=mode.cockpit?movePoint(position[0],position[1],heading,42):position;map.jumpTo({center:viewCenter,pitch:mode.pitch,bearing:mode.cockpit?heading:0,zoom:mode.zoom});}
+ requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
+document.querySelectorAll(".region").forEach(button=>button.addEventListener("click",()=>{
+ const r=regions[button.dataset.region];if(!r)return;
+ position=[...r.center];heading=0;speed=0;steerInput=0;steerValue=0;throttle=false;braking=false;
+ car.style.transform="translate(-50%,-50%) rotate(0deg)";
+ if(map){const mode=cameraModes[cameraIndex];const viewCenter=mode.cockpit?movePoint(position[0],position[1],heading,42):position;map.flyTo({center:viewCenter,zoom:mode.zoom,pitch:mode.pitch,bearing:mode.cockpit?heading:0,duration:1200});}
+ statusEl.textContent=r.name+" · "+cameraModes[cameraIndex].name+" camera";
+}));
+document.addEventListener("contextmenu",e=>e.preventDefault());
+</script>
+</body></html>
